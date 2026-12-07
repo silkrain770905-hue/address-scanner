@@ -337,7 +337,7 @@ details.listbox > .panel { margin-top: 6px; }
   var PROV = /^\s*(서울특별시|서울시|서울|부산광역시|부산|대구광역시|대구|인천광역시|인천|광주광역시|광주|대전광역시|대전|울산광역시|울산|세종특별자치시|세종|경기도|경기|강원특별자치도|강원도|강원|충청북도|충북|충청남도|충남|전북특별자치도|전라북도|전북|전라남도|전남|경상북도|경북|경상남도|경남|제주특별자치도|제주도|제주)\s+/;
   function core(s) {
     return String(s).replace(/\[\?\]/g, '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(PROV, '')
-      .toLowerCase().replace(/[,.·'"|_~`]/g, ' ').replace(/\s+/g, ' ').trim();
+      .toLowerCase().replace(/(\d)\s*[-–—−‐‑~_.·]\s*(?=\d)/g, '$1-').replace(/[^0-9a-z가-힣\-\s]/g, ' ').replace(/(^|[^0-9])-/g, '$1 ').replace(/-(?![0-9])/g, ' ').replace(/\s+/g, ' ').trim();
   }
   function nums(s) { return (core(s).match(/\d+(?:-\d+)?/g) || []); }
   function grams(n) { var g = new Set(); for (var i = 0; i < n.length - 1; i++) g.add(n.substr(i, 2)); return g; }
@@ -356,7 +356,34 @@ details.listbox > .panel { margin-top: 6px; }
   }
   function prep(o, a, x, col) { var c = core(a), n = c.replace(/ /g, ''); return { o: String(o), a: a, n: n, s: c, nums: nums(a), g: grams(n), x: x || [], col: col || '' }; }
   function fixDigits(s) {   // OCR often reads 1 as l/I/| and 0 as O next to digits
-    return s.replace(/([0-9])[lI|]/g, '$11').replace(/[lI|]([0-9])/g, '1$1').replace(/([0-9])[Oo]/g, '$10').replace(/[Oo]([0-9])/g, '0$1');
+    return s.replace(/([0-9])[lI|]/g, '$11').replace(/[lI|]([0-9])/g, '1$1').replace(/([0-9])[Oo]/g, '$10').replace(/[Oo]([0-9])/g, '0$1').replace(/([0-9])S(?![A-Za-z])/g, '$15').replace(/(^|[^A-Za-z])S([0-9])/g, '$15$2');
+  }
+  function common(a, b) { var c = 0; a.forEach(function (x) { if (b.has(x)) c++; }); return c; }
+  function closeNum(a, b) {   // 숫자가 한 글자만 다른지(OCR 오인식) 확인
+    var la = a.length, lb = b.length;
+    if (la < 3 || lb < 3 || Math.abs(la - lb) > 1) return false;
+    var i = 0; while (i < la && i < lb && a.charAt(i) === b.charAt(i)) i++;
+    if (la === lb) return a.slice(i + 1) === b.slice(i + 1);
+    return la > lb ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+  }
+  function numCheck(itN, lnN) {   // 2: 숫자 전부 일치, 1: 한 글자쯤 다름, 0: 안 맞음
+    var lv = 2;
+    for (var i = 0; i < itN.length; i++) {
+      if (lnN.indexOf(itN[i]) !== -1) continue;
+      var t = itN[i];
+      if (lnN.some(function (u) { return closeNum(t, u); })) lv = 1; else return 0;
+    }
+    return lv;
+  }
+  function rankOf(r) { return r.oks.length ? 10 : r.near ? 5 + r.near.score : r.top; }
+  async function readBest(drawPlain) {   // 보정 방식으로 읽고, 못 찾으면 단순 방식으로 한 번 더 읽어 더 나은 쪽을 쓴다
+    var res = await worker.recognize(work), text = (res && res.data && res.data.text) || '', r = analyze(text);
+    if (!r.oks.length && r.any && r.top >= 0.35) {
+      drawPlain();
+      var res2 = await worker.recognize(work), text2 = (res2 && res2.data && res2.data.text) || '', r2 = analyze(text2);
+      if (rankOf(r2) > rankOf(r)) { text = text2; r = r2; }
+    }
+    return { text: text, r: r };
   }
   function matchLine(line) {
     var cs = core(line), n = cs.replace(/ /g, '');
@@ -366,14 +393,14 @@ details.listbox > .panel { margin-top: 6px; }
       var it = list[i], s;
       if (bounded(n, it.n) || bounded(cs, it.s) || (n.length >= 8 && (bounded(it.n, n) || bounded(it.s, cs)))) s = 1;
       else {
-        s = dice(g, it.g);
-        if (it.nums.length && !it.nums.every(function (x) { return nm.indexOf(x) !== -1; })) s = Math.min(s, 0.6);
+        var c = common(g, it.g); s = (g.size + it.g.size) ? 2 * c / (g.size + it.g.size) : 0; if (it.g.size && g.size <= it.g.size * 2) s = Math.max(s, Math.min(0.85, 0.9 * c / it.g.size));
+        if (s >= 0.5 && it.nums.length) { var lv = numCheck(it.nums, nm); if (lv === 0) s = Math.min(s, 0.5); else if (lv === 1) s = Math.min(s, 0.8); }
       }
       if (s === 1) exact.push(it); else if (s > bs) { bs = s; best = it; }
     }
     if (exact.length) return { st: 'ok', hits: exact, score: 1 };
     if (best && bs >= 0.88) return { st: 'ok', hits: [best], score: bs };
-    if (best && bs >= 0.62) return { st: 'near', hits: [best], score: bs };
+    if (best && bs >= 0.58) return { st: 'near', hits: [best], score: bs };
     return { st: 'none', hits: [], score: bs };
   }
   function analyze(text) {
@@ -382,15 +409,15 @@ details.listbox > .panel { margin-top: 6px; }
     for (var i = 0; i < ls.length - 1; i++) pairs.push(ls[i] + ' ' + ls[i + 1]);
     tiers.push(pairs);
     if (ls.length > 2) tiers.push([ls.join(' ')]);
-    var oks = [], near = null, any = false;
+    var oks = [], near = null, any = false, top = 0;
     for (var t = 0; t < tiers.length && !oks.length; t++) {
       tiers[t].forEach(function (c) {
-        var m = matchLine(c); if (!m) return; any = true;
+        var m = matchLine(c); if (!m) return; any = true; if (m.score > top) top = m.score;
         if (m.st === 'ok') { if (!oks.some(function (x) { return x.key === keyOf(m.hits); })) oks.push({ text: c, hits: m.hits, key: keyOf(m.hits), score: m.score }); }
         else if (m.st === 'near' && (!near || m.score > near.score)) near = { text: c, hit: m.hits[0], score: m.score };
       });
     }
-    return { lines: ls, oks: oks, near: oks.length ? null : near, any: any };
+    return { lines: ls, oks: oks, near: oks.length ? null : near, any: any, top: top };
   }
   function keyOf(hits) { return hits.map(function (h) { return list.indexOf(h); }).join(','); }
 
@@ -644,7 +671,37 @@ details.listbox > .panel { margin-top: 6px; }
   var work = document.createElement('canvas'), wctx = work.getContext('2d', { willReadFrequently: true });
   var tiny = document.createElement('canvas'), tctx = tiny.getContext('2d', { willReadFrequently: true });
   tiny.width = 32; tiny.height = 12;
-  function prepCanvas(src, sx, sy, sw, sh, maxW) {
+  function prepCanvas(src, sx, sy, sw, sh, maxW, mode) {
+    if (mode === 'plain') return prepPlain(src, sx, sy, sw, sh, maxW);
+    var W = Math.max(64, Math.min(maxW, Math.round(sw))), H = Math.max(16, Math.round(sh * W / sw));
+    work.width = W; work.height = H;
+    wctx.drawImage(src, sx, sy, sw, sh, 0, 0, W, H);
+    var id = wctx.getImageData(0, 0, W, H), d = id.data, N = W * H, gr = new Uint8Array(N), mean = new Uint8Array(N), ig = new Uint32Array((W + 1) * (H + 1)), x, y, i, g, row;
+    for (i = 0; i < N; i++) gr[i] = (d[i * 4] * 299 + d[i * 4 + 1] * 587 + d[i * 4 + 2] * 114) / 1000 | 0;
+    for (y = 0; y < H; y++) { row = 0; for (x = 0; x < W; x++) { row += gr[y * W + x]; ig[(y + 1) * (W + 1) + x + 1] = ig[y * (W + 1) + x + 1] + row; } }
+    var r = Math.max(10, Math.round(W / 28)), neg = 0, pos = 0;   // 주변 밝기(그림자·조명 얼룩)를 기준으로 글자를 또렷하게
+    for (y = 0; y < H; y++) {
+      var y0 = Math.max(0, y - r), y1 = Math.min(H, y + r + 1);
+      for (x = 0; x < W; x++) {
+        var x0 = Math.max(0, x - r), x1 = Math.min(W, x + r + 1);
+        var m = (ig[y1 * (W + 1) + x1] - ig[y0 * (W + 1) + x1] - ig[y1 * (W + 1) + x0] + ig[y0 * (W + 1) + x0]) / ((x1 - x0) * (y1 - y0));
+        mean[y * W + x] = m; g = gr[y * W + x];
+        if (g < m - 25) neg++; else if (g > m + 25) pos++;
+      }
+    }
+    var inv = pos > neg * 1.5 && pos > N * 0.02;   // 어두운 바탕에 밝은 글자면 뒤집기
+    for (i = 0; i < N; i++) {
+      g = gr[i] - mean[i]; if (inv) g = -g;
+      g = 232 + g * 2.6; g = g < 0 ? 0 : g > 255 ? 255 : g;
+      d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = g;
+    }
+    wctx.putImageData(id, 0, 0);
+    tctx.drawImage(work, 0, 0, 32, 12);
+    var td = tctx.getImageData(0, 0, 32, 12).data, sig = new Uint8Array(32 * 12);
+    for (i = 0; i < sig.length; i++) sig[i] = td[i * 4];
+    return sig;
+  }
+  function prepPlain(src, sx, sy, sw, sh, maxW) {
     var W = Math.max(64, Math.min(maxW, Math.round(sw))), H = Math.max(16, Math.round(sh * W / sw));
     work.width = W; work.height = H;
     wctx.drawImage(src, sx, sy, sw, sh, 0, 0, W, H);
@@ -750,8 +807,8 @@ details.listbox > .panel { margin-top: 6px; }
     liveSet('ok', os.slice(0, 3).join(', ') + (os.length > 3 ? '…' : ''), '번째',
       justNow ? '찾았어요 · 기록했어요' : '이미 기록한 주소예요', entry.text, entry.hits[0].a !== entry.text ? '목록: ' + entry.hits[0].a : '', null, entry.hits[0]);
   }
-  function handleText(text, once) {
-    var r = analyze(text);
+  function handleText(text, once, pre) {
+    var r = pre || analyze(text);
     var first = r.lines.slice(0, 2).join('  /  ');
     $('readline').textContent = (first || ' ') + (lastMs && scanning ? '   · ' + (lastMs / 1000).toFixed(1) + '초' : '');
     var cur = {};
@@ -902,9 +959,9 @@ details.listbox > .panel { margin-top: 6px; }
         var still = sigDiff(sig, lastSig) < 2.5 && !Object.keys(streak).length;
         lastSig = sig;
         if (!still) {
-          var t0 = performance.now(), res = await worker.recognize(work);
+          var t0 = performance.now(), out = await readBest(function () { prepCanvas(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, SPEEDS[speedIdx].w, 'plain'); });
           lastMs = performance.now() - t0;
-          if (scanning) handleText((res && res.data && res.data.text) || '', false);
+          if (scanning) handleText(out.text, false, out.r);
         }
       }
     } catch (e) { say('status', '판독 중 문제가 생겼어요. 잠시 뒤 자동으로 다시 시도합니다.', 'warn'); }
@@ -923,8 +980,8 @@ details.listbox > .panel { margin-top: 6px; }
     try {
       var img = new Image(); img.src = url; await img.decode();
       prepCanvas(img, 0, 0, img.naturalWidth, img.naturalHeight, 1800);
-      var res = await worker.recognize(work);
-      var ok = handleText((res && res.data && res.data.text) || '', true);
+      var out = await readBest(function () { prepCanvas(img, 0, 0, img.naturalWidth, img.naturalHeight, 1800, 'plain'); });
+      var ok = handleText(out.text, true, out.r);
       say('status', ok ? '' : '이 사진에서 목록의 주소를 찾지 못했어요. 더 가까이서 다시 찍어 보세요.', ok ? '' : 'warn');
     } catch (err) { say('status', '이 사진은 읽을 수 없어요. 다른 사진으로 시도해 주세요.', 'err'); }
     URL.revokeObjectURL(url); busy = false;
