@@ -35,7 +35,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:
 </head>
 <body>
 <header><h1>내 음악</h1><div class="adds"><label class="add">곡 추가<input id="file" type="file" accept="audio/*,.mp3,.m4a" multiple hidden></label> <label class="add">폴더 추가<input id="folder" type="file" webkitdirectory multiple hidden></label></div></header><div id="searchWrap" hidden><input id="search" type="search" enterkeyhint="search" autocomplete="off" placeholder="곡 제목 검색" aria-label="곡 제목 검색"></div><div id="searchWrap" hidden><input id="search" type="search" enterkeyhint="search" autocomplete="off" placeholder="곡 제목 검색" aria-label="곡 제목 검색"></div>
-<div id="msg">‘곡 추가’나 ‘폴더 추가’를 눌러 파일 앱에서 MP3를 고르세요.</div>
+<div id="listActions" hidden style="display:flex;justify-content:flex-end;padding:0 16px 10px"><button id="clearAll" type="button" style="color:#e05252;font-size:14px;padding:6px 10px">목록 전체 삭제</button></div><div id="msg">‘곡 추가’나 ‘폴더 추가’를 눌러 파일 앱에서 MP3를 고르세요.</div>
 <ul id="list"></ul>
 <footer>
   <div id="now">재생 중인 곡 없음</div>
@@ -102,7 +102,7 @@ async function load(){
   render();
 }
 $('search').addEventListener('input', render);function render(){
-  const q=$('search').value.trim().normalize('NFC').toLocaleLowerCase();const CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';const initials=text=>Array.from(text.normalize('NFC'),ch=>{const n=ch.charCodeAt(0)-0xAC00;return n>=0&&n<11172?CHO[Math.floor(n/588)]:ch;}).join('').toLocaleLowerCase();const visible=songs.map((s,i)=>({s,i})).filter(x=>!q||x.s.name.normalize('NFC').toLocaleLowerCase().includes(q)||initials(x.s.name).includes(q));$('searchWrap').hidden=songs.length===0;$('msg').hidden=visible.length>0;$('msg').textContent=songs.length?(q?'검색 결과가 없어요.':''):'‘곡 추가’나 ‘폴더 추가’를 눌러 파일 앱에서 MP3를 고르세요.';
+  const q=$('search').value.trim().normalize('NFC').toLocaleLowerCase();const CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';const initials=text=>Array.from(text.normalize('NFC'),ch=>{const n=ch.charCodeAt(0)-0xAC00;return n>=0&&n<11172?CHO[Math.floor(n/588)]:ch;}).join('').toLocaleLowerCase();const visible=songs.map((s,i)=>({s,i})).filter(x=>!q||x.s.name.normalize('NFC').toLocaleLowerCase().includes(q)||initials(x.s.name).includes(q));$('searchWrap').hidden=songs.length===0;$('listActions').hidden=songs.length===0;$('msg').hidden=visible.length>0;$('msg').textContent=songs.length?(q?'검색 결과가 없어요.':''):'‘곡 추가’나 ‘폴더 추가’를 눌러 파일 앱에서 MP3를 고르세요.';
   $('list').replaceChildren(...visible.map(({s,i})=>{
     const li=document.createElement('li'),b=document.createElement('button'),d=document.createElement('button');
     li.className=i===idx?'on':'';
@@ -116,7 +116,7 @@ async function remove(btn,id){
   if(songs[idx]?.id===id){audio.pause();audio.removeAttribute('src');audio.load();$('now').textContent='재생 중인 곡 없음'}
   await tx('readwrite',s=>s.delete(id));load();
 }
-function start(i,go=true){
+async function clearAll(){if(!songs.length||!confirm(`저장된 곡 ${songs.length}개를 모두 삭제할까요?`))return;audio.pause();audio.removeAttribute('src');audio.load();if(url){URL.revokeObjectURL(url);url=null}idx=-1;played.clear();$('now').textContent='재생 중인 곡 없음';$('play').textContent='▶︎';$('search').value='';keep('mp3last',null);await tx('readwrite',s=>s.clear());await load()}$('clearAll').onclick=clearAll;function start(i,go=true){
   idx=i;const s=songs[i];played.add(s.id);
   if(url)URL.revokeObjectURL(url);
   url=URL.createObjectURL(s.blob);audio.src=url;if(go)audio.play().catch(()=>{});
