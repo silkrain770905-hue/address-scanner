@@ -152,6 +152,14 @@ audio.addEventListener('timeupdate',()=>{
 });
 audio.onplay=()=>$('play').textContent='⏸︎';
 audio.onpause=()=>$('play').textContent='▶︎';
+audio.addEventListener('playing',()=>{
+  if(!('mediaSession' in navigator))return;
+  const m=navigator.mediaSession;
+  try{m.setActionHandler('previoustrack',()=>step(-1))}catch{}
+  try{m.setActionHandler('nexttrack',()=>step(1))}catch{}
+  try{m.setActionHandler('seekbackward',null)}catch{}
+  try{m.setActionHandler('seekforward',null)}catch{}
+});
 audio.ondurationchange=()=>$('dur').textContent=fmt(audio.duration);
 audio.ontimeupdate=()=>{$('cur').textContent=fmt(audio.currentTime);if(!seeking&&audio.duration)$('seek').value=audio.currentTime/audio.duration*100};
 $('seek').oninput=()=>seeking=true;
