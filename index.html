@@ -267,7 +267,7 @@ details.listbox > .panel { margin-top: 6px; }
       <button id="speed">속도: 빠르게</button>
       <button id="vol">소리: 보통</button>
     </div>
-    <label class="btn small" for="photo" id="photoBtn" tabindex="0" role="button">사진 한 장 판독</label>
+    <div class="scanbtns" id="cameraExtras" hidden><button type="button" id="torch">조명 켜기</button></div><label class="btn small" for="photo" id="photoBtn" tabindex="0" role="button">사진 한 장 판독</label>
     <input id="photo" type="file" accept="image/*">
     <div class="status" id="status" role="status" aria-live="polite"></div>
   </section>
@@ -328,7 +328,7 @@ details.listbox > .panel { margin-top: 6px; }
   function dispName(n) { try { return decodeURIComponent(n); } catch (e) { return n; } }
   var found = new Map();          // list index -> {a, o, t}
   var worker = null, engineReady = false;
-  var stream = null, scanning = false, busy = false, streak = {}, lastSig = null, lastLiveAt = 0, wake = null, audio = null;
+  var stream = null, scanning = false, busy = false, streak = {}, lastSig = null, lastLiveAt = 0, wake = null, audio = null, torchOn = false;
   var SIZES = [{ n: '좁게', h: 0.18 }, { n: '보통', h: 0.30 }, { n: '넓게', h: 0.50 }], sizeIdx = 1;
 
   function say(id, msg, kind) { var s = $(id); s.textContent = msg || ''; s.className = 'status' + (kind ? ' ' + kind : ''); }
@@ -930,7 +930,7 @@ details.listbox > .panel { margin-top: 6px; }
       var tr = stream.getVideoTracks()[0], caps = tr.getCapabilities ? tr.getCapabilities() : {};
       if (caps.focusMode && caps.focusMode.indexOf('continuous') !== -1) await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
     } catch (e) {}
-    try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
+    $('cameraExtras').hidden = false; try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
     scanning = true; streak = {}; lastSig = null; lastLiveAt = 0;
     $('cam').classList.add('on'); $('toggle').textContent = '스캔 멈춤'; $('toggle').className = 'stopbtn';
     say('status', engineReady ? '' : '글자 인식 모델을 내려받는 중이에요. 처음 한 번만 걸리고, 끝나면 바로 시작합니다.', engineReady ? '' : 'warn');
@@ -938,12 +938,12 @@ details.listbox > .panel { margin-top: 6px; }
   }
   function stopScan() {
     scanning = false;
-    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } torchOn=false; $('torch').textContent='조명 켜기'; $('cameraExtras').hidden=true;
     $('v').srcObject = null; $('cam').classList.remove('on');
     try { if (wake) { wake.release(); wake = null; } } catch (e) {}
     $('toggle').textContent = '스캔 시작'; $('toggle').className = 'primary'; $('readline').textContent = ' '; liveIdle();
   }
-  $('toggle').addEventListener('click', function () { if (scanning) stopScan(); else startScan(); });
+  $('torch').addEventListener('click',async function(){var tr=stream&&stream.getVideoTracks()[0];if(!tr)return;var next=!torchOn;try{await tr.applyConstraints({advanced:[{torch:next}]});torchOn=next;$('torch').textContent=next?'조명 끄기':'조명 켜기'}catch(e){say('status','이 브라우저에서 플래시 제어를 지원하지 않아요.','warn')}});$('toggle').addEventListener('click', function () { if (scanning) stopScan(); else startScan(); });
   document.addEventListener('visibilitychange', function () { if (document.hidden && scanning) stopScan(); });
 
   async function tick() {
