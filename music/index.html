@@ -102,7 +102,7 @@ async function load(){
   render();
 }
 $('search').addEventListener('input', render);function render(){
-  const q=$('search').value.trim().toLocaleLowerCase();const CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';const initials=text=>Array.from(text,ch=>{const n=ch.charCodeAt(0)-0xAC00;return n>=0&&n<11172?CHO[Math.floor(n/588)]:ch;}).join('').toLocaleLowerCase();const visible=songs.map((s,i)=>({s,i})).filter(x=>!q||x.s.name.toLocaleLowerCase().includes(q)||initials(x.s.name).includes(q));$('searchWrap').hidden=songs.length===0;$('msg').hidden=visible.length>0;$('msg').textContent=songs.length?(q?'검색 결과가 없어요.':''):'‘곡 추가’나 ‘폴더 추가’를 눌러 파일 앱에서 MP3를 고르세요.';
+  const q=$('search').value.trim().toLocaleLowerCase();const CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';const initials=text=>Array.from(text.normalize('NFC'),ch=>{const n=ch.charCodeAt(0)-0xAC00;return n>=0&&n<11172?CHO[Math.floor(n/588)]:ch;}).join('').toLocaleLowerCase();const visible=songs.map((s,i)=>({s,i})).filter(x=>!q||x.s.name.toLocaleLowerCase().includes(q)||initials(x.s.name).includes(q));$('searchWrap').hidden=songs.length===0;$('msg').hidden=visible.length>0;$('msg').textContent=songs.length?(q?'검색 결과가 없어요.':''):'‘곡 추가’나 ‘폴더 추가’를 눌러 파일 앱에서 MP3를 고르세요.';
   $('list').replaceChildren(...visible.map(({s,i})=>{
     const li=document.createElement('li'),b=document.createElement('button'),d=document.createElement('button');
     li.className=i===idx?'on':'';
