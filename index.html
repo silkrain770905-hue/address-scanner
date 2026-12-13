@@ -930,7 +930,7 @@ details.listbox > .panel { margin-top: 6px; }
       var tr = stream.getVideoTracks()[0], caps = tr.getCapabilities ? tr.getCapabilities() : {};
       if (caps.focusMode && caps.focusMode.indexOf('continuous') !== -1) await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
     } catch (e) {}
-    $('cameraExtras').hidden = false; try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
+    $('cameraExtras').hidden = false; $('torch').hidden = false; try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
     scanning = true; streak = {}; lastSig = null; lastLiveAt = 0;
     $('cam').classList.add('on'); $('toggle').textContent = '스캔 멈춤'; $('toggle').className = 'stopbtn';
     say('status', engineReady ? '' : '글자 인식 모델을 내려받는 중이에요. 처음 한 번만 걸리고, 끝나면 바로 시작합니다.', engineReady ? '' : 'warn');
@@ -938,12 +938,12 @@ details.listbox > .panel { margin-top: 6px; }
   }
   function stopScan() {
     scanning = false;
-    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } torchOn=false; $('torch').textContent='조명 켜기'; $('cameraExtras').hidden=true;
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } torchOn=false; $('torch').textContent='조명 켜기'; $('cameraExtras').hidden=true; $('torch').hidden=true;
     $('v').srcObject = null; $('cam').classList.remove('on');
     try { if (wake) { wake.release(); wake = null; } } catch (e) {}
     $('toggle').textContent = '스캔 시작'; $('toggle').className = 'primary'; $('readline').textContent = ' '; liveIdle();
   }
-  $('torch').addEventListener('click',async function(){var tr=stream&&stream.getVideoTracks()[0];if(!tr)return;var next=!torchOn;try{await tr.applyConstraints({advanced:[{torch:next}]});torchOn=next;$('torch').textContent=next?'조명 끄기':'조명 켜기'}catch(e){say('status','이 브라우저에서 플래시 제어를 지원하지 않아요.','warn')}});$('toggle').addEventListener('click', function () { if (scanning) stopScan(); else startScan(); });
+  document.querySelector('.scanbtns').appendChild($('torch')); $('torch').hidden = true; $('torch').addEventListener('click',async function(){var tr=stream&&stream.getVideoTracks()[0];if(!tr)return;var next=!torchOn;try{await tr.applyConstraints({advanced:[{torch:next}]});torchOn=next;$('torch').textContent=next?'조명 끄기':'조명 켜기'}catch(e){say('status','이 브라우저에서 플래시 제어를 지원하지 않아요.','warn')}});$('toggle').addEventListener('click', function () { if (scanning) stopScan(); else startScan(); });
   document.addEventListener('visibilitychange', function () { if (document.hidden && scanning) stopScan(); });
 
   async function tick() {
